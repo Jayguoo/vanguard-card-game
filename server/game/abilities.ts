@@ -1245,7 +1245,7 @@ function applyEffect(
 
       // Mark this unit for return to deck at end phase
       const card = state.allCards[instanceId];
-      (card as any)._returnToDeckAtEndPhase = true;
+      (card as any)._returnToDeckAfterBattle = true;
       break;
     }
 
@@ -1775,7 +1775,8 @@ function retireUnitByInstanceId(
       // Only fire during main-phase-like contexts (per Vanguard rules)
       const turnPlayerId = state.turnPlayerId;
       const opponentOfRetiredUnit = getOpponentId(state, playerId);
-      const isMainPhaseContext = state.phase === 'main-phase' || state.phase === 'ability-pending';
+      const isMainPhaseContext = state.phase === 'main-phase'
+    || (state.phase === 'ability-pending' && state.abilityPending?.previousPhase === 'main-phase');
 
       if (isMainPhaseContext && opponentOfRetiredUnit === turnPlayerId) {
         checkAbilitiesForEvent(state, {

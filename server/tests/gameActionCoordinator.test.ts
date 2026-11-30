@@ -47,6 +47,24 @@ test('failed game actions unlock without waiting for a state update', async () =
   assert.deepEqual(await nextAction, { success: true });
 });
 
+test('an acknowledgment from a canceled action cannot settle a newer action', async () => {
+  const coordinator = new GameActionCoordinator();
+  let oldAcknowledge!: (result: ActionResult) => void;
+  const oldAction = coordinator.dispatch(callback => { oldAcknowledge = callback; });
+  coordinator.cancel('Disconnected');
+  await oldAction;
+  let acknowledge!: (result: ActionResult) => void;
+  const currentAction = coordinator.dispatch(callback => { acknowledge = callback; });
+  let settled = false;
+  void currentAction.then(() => { settled = true; });
+  oldAcknowledge({ success: false, error: 'Stale error' });
+  await Promise.resolve();
+  assert.equal(settled, false);
+  acknowledge({ success: true });
+  coordinator.onStateUpdate();
+  assert.deepEqual(await currentAction, { success: true });
+});
+
 test('cancel releases a pending action when the socket disconnects', async () => {
   const coordinator = new GameActionCoordinator();
   let settledResult: ActionResult | undefined;

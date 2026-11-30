@@ -16,9 +16,10 @@ export class GameActionCoordinator {
     }
 
     return new Promise(resolve => {
-      this.pending = { resolve };
+      const pending = { resolve };
+      this.pending = pending;
       emit(result => {
-        if (!this.pending) return;
+        if (this.pending !== pending) return;
         if (!result.success) {
           this.finish(result);
           return;

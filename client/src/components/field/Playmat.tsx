@@ -1,6 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import './Playmat.css';
 
+/** Keep in sync with `.playmat` height in Playmat.css */
+const MAT_HEIGHT = 960;
+
 interface PlaymatProps {
   children: React.ReactNode;
   className?: string;
@@ -16,17 +19,62 @@ export const Playmat = React.memo(React.forwardRef<HTMLDivElement, PlaymatProps>
       const surface = surfaceRef.current;
       if (!viewport || !surface) return;
 
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      let maxPan = 0;
+      let pan = 0;
+      let target = 0;
+      let frame = 0;
+
+      const applyPan = () => viewport.style.setProperty('--playmat-pan', `${pan.toFixed(1)}px`);
+
+      const step = () => {
+        pan += (target - pan) * 0.18;
+        if (Math.abs(target - pan) < 0.5) pan = target;
+        applyPan();
+        frame = pan === target ? 0 : requestAnimationFrame(step);
+      };
+
+      const panTo = (next: number) => {
+        target = Math.min(maxPan, Math.max(0, next));
+        if (reduceMotion.matches) {
+          pan = target;
+          applyPan();
+        } else if (!frame) {
+          frame = requestAnimationFrame(step);
+        }
+      };
+
       const updateScale = () => {
         const availableWidth = Math.max(viewport.clientWidth - 16, 1);
         const availableHeight = Math.max(viewport.clientHeight - 12, 1);
         const scale = Math.max(0.62, Math.min(availableWidth / 1280, availableHeight / 720, 1.5));
+        const visibleHeight = Math.min(MAT_HEIGHT, viewport.clientHeight / scale);
         viewport.style.setProperty('--playmat-scale', scale.toFixed(4));
+        viewport.style.setProperty('--playmat-visible-h', `${visibleHeight.toFixed(1)}px`);
+        const hadRange = maxPan > 0;
+        maxPan = MAT_HEIGHT - visibleHeight;
+        panTo(hadRange ? target : maxPan / 2);
+      };
+
+      // Cursor Y over the viewport picks which part of the tall mat is shown.
+      // The middle 70% of the viewport maps to the full pan range so the extremes are reachable.
+      const onPointer = (e: MouseEvent) => {
+        const rect = viewport.getBoundingClientRect();
+        const f = ((e.clientY - rect.top) / rect.height - 0.15) / 0.7;
+        panTo(maxPan * f);
       };
 
       const observer = new ResizeObserver(updateScale);
       observer.observe(viewport);
+      viewport.addEventListener('mousemove', onPointer);
+      viewport.addEventListener('dragover', onPointer);
       updateScale();
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        viewport.removeEventListener('mousemove', onPointer);
+        viewport.removeEventListener('dragover', onPointer);
+        cancelAnimationFrame(frame);
+      };
     }, []);
 
     const setSurfaceRef = (node: HTMLDivElement | null) => {

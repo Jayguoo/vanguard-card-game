@@ -1,5 +1,5 @@
 .field-circle {
-  --card-slot-size: 104px;
+  --card-slot-size: 84px;
   --ring-primary: #d9f7f7;
   --ring-secondary: #35d9ed;
   width: var(--card-slot-size);
@@ -11,32 +11,48 @@
   flex-shrink: 0;
 }
 
-.field-circle::before {
+/* Circuit rings (reference: official VG playmat): bright inner ring + segmented outer ring.
+   Rear-guards green, vanguard red. border-radius !important beats the global pixel-art reset. */
+.field-circle {
+  --ring: #3fe3a0;
+  --ring-dim: #1d8f6a;
+}
+
+.field-circle--vanguard {
+  --ring: #ff3b3b;
+  --ring-dim: #b31d24;
+}
+
+.field-circle::before,
+.field-circle::after {
   content: '';
   position: absolute;
-  inset: 2px;
   z-index: 0;
-  border: 2px solid color-mix(in srgb, var(--ring-primary) 72%, transparent);
-  border-radius: 50%;
+  border-radius: 50% !important;
+  pointer-events: none;
+}
+
+.field-circle::before {
+  inset: 14px;
+  background: radial-gradient(circle closest-side,
+    transparent 0 74%, var(--ring) 75% 85%, transparent 86% 91%, var(--ring-dim) 92% 95%, transparent 96%);
+}
+
+.field-circle::after {
+  inset: -6px;
+  background: repeating-conic-gradient(from 8deg, var(--ring-dim) 0 7deg, transparent 7deg 12deg, var(--ring-dim) 12deg 15deg, transparent 15deg 24deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 80%, #000 81% 88%, transparent 89% 93%, #000 94% 100%);
+  mask: radial-gradient(circle closest-side, transparent 0 80%, #000 81% 88%, transparent 89% 93%, #000 94% 100%);
+}
+
+/* Vanguard: extra spokes like the red crest */
+.field-circle--vanguard::after {
+  inset: -14px;
   background:
-    radial-gradient(circle, rgba(2, 9, 13, 0.98) 0 25%, rgba(243, 181, 65, 0.74) 26% 28%, rgba(4, 18, 24, 0.96) 29% 45%, transparent 46%),
-    conic-gradient(from 18deg, var(--ring-primary) 0 6%, #0a222a 6% 14%, var(--ring-secondary) 14% 19%, #07141b 19% 31%, #f3b541 31% 35%, #07141b 35% 49%, var(--ring-primary) 49% 56%, #07141b 56% 72%, var(--ring-secondary) 72% 78%, #07141b 78% 92%, #f3b541 92% 100%);
-  box-shadow: inset 0 0 0 6px rgba(2, 13, 20, 0.9), inset 0 0 16px rgba(53, 217, 237, 0.2), 0 0 8px rgba(53, 217, 237, 0.22);
-  opacity: 0.92;
-}
-
-.field-circle[data-owner='self']::before {
-  --ring-primary: #ff5a62;
-  --ring-secondary: #f3b541;
-  border-color: rgba(255, 90, 98, 0.68);
-  box-shadow: inset 0 0 0 6px rgba(22, 4, 7, 0.92), inset 0 0 16px rgba(255, 90, 98, 0.25), 0 0 9px rgba(255, 62, 76, 0.3);
-}
-
-.field-circle--vanguard::before {
-  inset: -1px;
-  border-width: 4px;
-  border-color: #e8f8fb;
-  box-shadow: inset 0 0 0 6px rgba(3, 13, 19, 0.92), inset 0 0 18px rgba(53, 217, 237, 0.34), 0 0 10px rgba(255, 255, 255, 0.28);
+    repeating-conic-gradient(from 0deg, var(--ring) 0 1deg, transparent 1deg 15deg),
+    repeating-conic-gradient(from 8deg, var(--ring-dim) 0 7deg, transparent 7deg 12deg, var(--ring-dim) 12deg 15deg, transparent 15deg 24deg);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 0 72%, #000 73% 100%);
+  mask: radial-gradient(circle closest-side, transparent 0 72%, #000 73% 100%);
 }
 
 .field-circle__underlay {
@@ -155,9 +171,8 @@
 .field-circle__label {
   position: relative;
   z-index: 1;
-  color: rgba(223, 250, 253, 0.74);
-  font-family: Georgia, 'Times New Roman', serif;
-  color: rgba(255, 250, 220, 0.9);
+  /* Dim so the empty ring reads like the reference mat; still visible as a slot cue */
+  color: color-mix(in srgb, var(--ring) 45%, transparent);
   font-size: 30px;
   font-weight: 800;
   text-transform: uppercase;
@@ -173,7 +188,6 @@
 }
 
 .field-circle--vanguard .field-circle__label {
-  color: rgba(255, 239, 151, 0.82);
   font-size: 31px;
   font-weight: 700;
   letter-spacing: 1.5px;

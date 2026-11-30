@@ -1,17 +1,18 @@
 .playmat-viewport {
   --playmat-scale: 1;
+  /* Set by Playmat.tsx: how much of the tall mat fits on screen, and where the cursor has panned it */
+  --playmat-visible-h: 720px;
+  --playmat-pan: 0px;
   flex: 1 1 auto;
   min-height: 0;
   box-sizing: border-box;
   overflow: clip;
-  background:
-    radial-gradient(circle at 50% 48%, rgba(0, 197, 224, 0.08), transparent 42%),
-    #000307;
+  background: #000307;
 }
 
 .playmat-stage {
   width: calc(1280px * var(--playmat-scale));
-  height: calc(720px * var(--playmat-scale));
+  height: calc(var(--playmat-visible-h) * var(--playmat-scale));
   margin: auto;
   position: relative;
 }
@@ -26,58 +27,28 @@
   --playmat-cyan-dim: rgba(53, 217, 237, 0.32);
   --playmat-amber: #f3b541;
   --playmat-red: #ff5365;
+  /* Pinned UI uses these to stay on the visible window while the mat pans (height in sync with MAT_HEIGHT in Playmat.tsx) */
+  --pin-top: var(--playmat-pan);
+  --pin-bottom: calc(var(--playmat-pan) + var(--playmat-visible-h) - 960px);
   width: 1280px;
-  height: 720px;
-  aspect-ratio: 16 / 9;
+  height: 960px;
   position: relative;
   isolation: isolate;
   overflow: clip;
-  transform: scale(var(--playmat-scale));
+  transform: scale(var(--playmat-scale)) translateY(calc(var(--playmat-pan) * -1));
   transform-origin: top left;
   display: block;
   color: #e8f8ff;
+  /* Black mat with paired gray trace lines through the middle, like the reference playmat */
   background:
-    linear-gradient(90deg, transparent 49.88%, rgba(255, 44, 136, 0.52) 49.94%, rgba(53, 217, 237, 0.42) 50.06%, transparent 50.12%),
-    repeating-linear-gradient(30deg, rgba(53, 217, 237, 0.045) 0 1px, transparent 1px 34px),
-    repeating-linear-gradient(-30deg, rgba(53, 217, 237, 0.04) 0 1px, transparent 1px 34px),
-    repeating-linear-gradient(90deg, rgba(255, 44, 136, 0.026) 0 1px, transparent 1px 59px),
-    radial-gradient(ellipse at 50% 50%, rgba(8, 91, 104, 0.45) 0 12%, rgba(2, 29, 39, 0.86) 38%, rgba(0, 4, 8, 0.99) 76%),
-    var(--dd2-ink);
-  background-size: auto, 118px 68px, 118px 68px, 118px 68px, auto, auto;
-  border: 1px solid rgba(53, 217, 237, 0.28);
-  box-shadow: inset 0 0 96px rgba(0, 0, 0, 0.9);
-}
-
-.playmat::before,
-.playmat::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
+    linear-gradient(transparent calc(50% - 7px), #5a5a5a calc(50% - 7px) calc(50% - 5px), transparent calc(50% - 5px) calc(50% + 5px), #5a5a5a calc(50% + 5px) calc(50% + 7px), transparent calc(50% + 7px)),
+    #050505;
+  border: 2px solid #3a3a3a;
 }
 
 .playmat .vg-card--medium {
   width: 72px;
   height: 101px;
-}
-
-.playmat::before {
-  top: 208px;
-  left: 490px;
-  width: 300px;
-  height: 300px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 50% 50%, transparent 0 17%, rgba(53, 217, 237, 0.22) 17.5% 18.4%, transparent 19% 31%, rgba(243, 181, 65, 0.22) 31.5% 32.4%, transparent 33% 45%, rgba(53, 217, 237, 0.16) 45.5% 46.3%, transparent 47%),
-    conic-gradient(from 45deg, rgba(53, 217, 237, 0.08), transparent 12%, rgba(243, 181, 65, 0.08) 26%, transparent 42%, rgba(53, 217, 237, 0.07) 64%, transparent 82%);
-  opacity: 0.78;
-}
-
-.playmat::after {
-  inset: 0;
-  opacity: 0.2;
-  background: linear-gradient(transparent 50%, rgba(0, 0, 0, 0.22) 50%);
-  background-size: 100% 4px;
 }
 
 .playmat-zone {
@@ -154,12 +125,14 @@
 .player-hud--opponent {
   top: 8px;
   right: 12px;
+  translate: 0 var(--pin-top);
   flex-direction: row-reverse;
 }
 
 .player-hud--self {
   bottom: 2px;
   left: 8px;
+  translate: 0 var(--pin-bottom);
 }
 
 .player-hud__avatar {
@@ -281,11 +254,12 @@
 
 .interaction-overlay {
   position: absolute;
-  top: 44%;
+  top: 50%;
   left: 50%;
   z-index: 8;
-  width: 820px;
-  height: 112px;
+  /* Wide enough that the TRIGGER columns clear the DAMAGE/DECK side zones */
+  width: 1180px;
+  height: 100px;
   min-height: 0;
   display: flex;
   flex-direction: column;

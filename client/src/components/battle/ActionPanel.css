@@ -8,7 +8,7 @@
 
 .action-panel__information-label {
   position: absolute;
-  top: 112px;
+  top: 12px;
   left: 300px;
   z-index: 2;
   width: 126px;
@@ -47,13 +47,13 @@
 
 .action-panel__hint {
   position: absolute;
-  top: 126px;
-  left: 50%;
-  width: 610px;
+  /* Lives in the top band between the phase banner and opponent HUD */
+  top: 36px;
+  left: 300px;
+  width: 500px;
   min-height: 34px;
   margin: 0;
   padding: 7px 18px;
-  transform: translateX(-50%);
   color: #10161a;
   background: linear-gradient(90deg, #f7fbfc, #dfe8eb 78%, rgba(223, 232, 235, 0.12));
   border-block: 1px solid #fff;
@@ -64,7 +64,7 @@
 }
 
 .action-panel__hint:nth-of-type(2) {
-  top: 162px;
+  top: 72px;
   width: 420px;
   min-height: 24px;
   padding-block: 3px;

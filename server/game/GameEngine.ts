@@ -103,6 +103,7 @@ export class GameEngine {
    * Handle a game action from a player.
    */
   handleAction(playerId: string, action: GameAction): ActionResult {
+    const snapshot = structuredClone(this.state);
     try {
       // Verify player is in this game
       if (!this.state.players[playerId]) {
@@ -127,8 +128,9 @@ export class GameEngine {
 
       return result;
     } catch (err: any) {
-      console.error('GameEngine error:', err);
-      return { success: false, error: err.message || 'Internal error' };
+      this.state = snapshot;
+      console.error('GameEngine error (state rolled back):', { playerId, actionType: action?.type, phase: snapshot.phase }, err);
+      return { success: false, error: err?.message || 'Internal error' };
     }
   }
 
@@ -1129,6 +1131,7 @@ export class GameEngine {
       // Draw phase - automatic
       if (phase === 'draw-phase') {
         this.processDrawPhase();
+        if (this.state.phase === 'game-over') break; // decked out on draw
         this.state.phase = 'ride-phase';
         this.addLog(this.state.turnPlayerId, 'Ride Phase', 'phase');
         break; // Wait for player input (ride or skip)
@@ -1161,6 +1164,7 @@ export class GameEngine {
 
       // Damage step - automatic
       if (phase === 'battle-damage-step') {
+        recalculateContinuousAbilities(this.state);
         resolveDamage(this.state);
         // Phase should now be damage-check, close-step, or game-over
         continue;

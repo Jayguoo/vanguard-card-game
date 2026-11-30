@@ -377,3 +377,38 @@
   --game-gc-shadow: 0 0 15px rgba(0, 120, 255, 0.1), inset 0 0 20px rgba(0, 80, 160, 0.15);
   --game-gc-inner-border: rgba(0, 180, 255, 0.12);
 }
+
+/* ===== Pixel-art UI layer (images untouched) ===== */
+:root,
+[data-theme="dark"] {
+  --pixel-shadow: rgba(0, 0, 0, 0.35);
+  --shadow-panel: 4px 4px 0 var(--pixel-shadow);
+  --shadow-overlay: 6px 6px 0 var(--pixel-shadow);
+  --shadow-subtle: 2px 2px 0 var(--pixel-shadow);
+  --shadow-tab-active: 2px 2px 0 var(--pixel-shadow);
+  --shadow-card-frame: 4px 4px 0 var(--pixel-shadow);
+  --shadow-card-inset: inset 0 0 0 2px rgba(255, 255, 255, 0.3);
+  --shadow-btn-primary: 3px 3px 0 var(--accent-blue-dark);
+  --game-shadow: 4px 4px 0 var(--pixel-shadow);
+  --game-shadow-glow: 0 0 0 2px var(--game-border);
+  --game-gc-shadow: 0 0 0 2px var(--game-gc-border), inset 0 0 0 2px var(--game-gc-inner-border);
+}
+
+body {
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
+  font-smooth: never;
+}
+
+*:not(img):not(video):not(canvas),
+*::before,
+*::after {
+  font-family: 'Pixelify Sans', monospace !important;
+  border-radius: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+h1, h2, h3, h4, button {
+  text-shadow: 2px 2px 0 var(--pixel-shadow) !important;
+}

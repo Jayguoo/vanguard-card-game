@@ -312,6 +312,17 @@ export function resolveDamage(state: VanguardGameState): void {
     return;
   }
 
+  // Target left its circle mid-battle (e.g. retired by a drive-check ability): nothing to hit
+  const opp = state.players[opponentId];
+  const targetStillThere = battle.targetPosition === 'vanguard'
+    ? opp.vanguardCircle === battle.targetUnit
+    : opp.rearGuards[battle.targetPosition as RearGuardPosition] === battle.targetUnit;
+  if (!targetStillThere) {
+    addLog(state, state.turnPlayerId, 'Attack target is no longer on the field.', 'action');
+    state.phase = 'battle-close-step';
+    return;
+  }
+
   if (battle.attackPower >= battle.defendPower) {
     // Attack hits!
     const attackerDef = getCardDefinition(getCard(state, battle.attackingUnit!).cardId);
@@ -595,7 +606,8 @@ export function retireUnit(
   // Yaksha (superior ride from hand), Joka/Rakshasa (+3000)
   const turnPlayerId = state.turnPlayerId;
   const opponentOfRetiredUnit = getOpponentId(state, playerId);
-  const isMainPhaseRetire = state.phase === 'main-phase' || state.phase === 'ability-pending';
+  const isMainPhaseRetire = state.phase === 'main-phase'
+    || (state.phase === 'ability-pending' && state.abilityPending?.previousPhase === 'main-phase');
 
   if (isMainPhaseRetire && opponentOfRetiredUnit === turnPlayerId) {
     checkAbilitiesForEvent(state, {

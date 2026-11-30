@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameEngine } from '../game/GameEngine';
-import { CardInstance, VanguardGameState } from '../../shared/types';
+import { CardInstance, RearGuardPosition, VanguardGameState } from '../../shared/types';
+import { closeBattle, declareAttack, declareBoost, resolveDamage, retireUnit } from '../game/combat';
+import { processAbilityQueue } from '../game/abilities';
 
 function getState(engine: GameEngine): VanguardGameState {
   return (engine as unknown as { state: VanguardGameState }).state;
@@ -140,4 +142,81 @@ test('public player state does not expose ordered deck contents', () => {
 
   assert.equal('deck' in publicState.myState, false);
   assert.equal(publicState.myState.deckCount, 49);
+});
+
+function placeRG(state: VanguardGameState, playerId: string, cardId: string, pos: RearGuardPosition): CardInstance {
+  const id = state.players[playerId].deck.find(candidate => state.allCards[candidate].cardId === cardId);
+  assert.ok(id, `Expected ${cardId} in ${playerId}'s deck`);
+  const card = state.allCards[id];
+  removeFromDeck(state, playerId, card.instanceId);
+  state.players[playerId].rearGuards[pos] = card.instanceId;
+  card.zone = `${pos}-rc` as CardInstance['zone'];
+  card.position = pos;
+  card.isRested = false;
+  return card;
+}
+
+test('deck-out on draw phase ends the game instead of continuing to ride phase', () => {
+  const engine = new GameEngine('p1', 'Player 1', 'td01-blaster-blade', 'p2', 'Player 2', 'td01-blaster-blade');
+  const state = getState(engine);
+  state.players.p1.deck = [];
+  state.turnPlayerId = 'p1';
+  state.phase = 'draw-phase';
+
+  (engine as unknown as { autoAdvance(): void }).autoAdvance();
+
+  assert.equal(state.phase, 'game-over');
+  assert.equal(state.winner, 'p2');
+});
+
+test('Battleraizer returns to deck at end of the battle it boosted', () => {
+  const engine = new GameEngine('p1', 'Player 1', 'td03-gold-rutile', 'p2', 'Player 2', 'td03-gold-rutile');
+  const state = getState(engine);
+  const raizer = placeRG(state, 'p1', 'TD03/015', 'back-center');
+  state.turnPlayerId = 'p1';
+  state.phase = 'battle-phase';
+
+  declareAttack(state, 'p1', 'vanguard', 'vanguard');
+  declareBoost(state, 'p1', 'back-center');
+  processAbilityQueue(state);
+  closeBattle(state);
+
+  assert.equal(state.players.p1.rearGuards['back-center'], null);
+  assert.equal(raizer.zone, 'deck');
+  assert.ok(state.players.p1.deck.includes(raizer.instanceId));
+});
+
+test('Joka does not power up when an opponent RG is retired outside the main phase', () => {
+  const engine = new GameEngine('p1', 'Player 1', 'td02-dragonic-overlord', 'p2', 'Player 2', 'td02-dragonic-overlord');
+  const state = getState(engine);
+  const joka = placeRG(state, 'p1', 'TD02/010', 'front-left');
+  const victim = state.players.p2.deck.find(id => state.allCards[id].cardId !== 'TD02/010')!;
+  placeRG(state, 'p2', state.allCards[victim].cardId, 'front-right');
+  state.turnPlayerId = 'p1';
+  state.phase = 'ability-pending';
+  state.abilityPending = { previousPhase: 'battle-damage-step' } as VanguardGameState['abilityPending'];
+
+  retireUnit(state, 'p2', 'front-right');
+  processAbilityQueue(state, 'battle-damage-step');
+
+  assert.equal(joka.turnPowerModifier, 0);
+});
+
+test('attack does not hit a unit that replaced a retired target mid-battle', () => {
+  const engine = new GameEngine('p1', 'Player 1', 'td01-blaster-blade', 'p2', 'Player 2', 'td01-blaster-blade');
+  const state = getState(engine);
+  const target = placeRG(state, 'p2', 'TD01/002', 'front-left');
+  state.turnPlayerId = 'p1';
+  state.phase = 'battle-phase';
+  declareAttack(state, 'p1', 'vanguard', 'front-left');
+  state.allCards[state.battle!.attackingUnit!].battlePowerModifier += 50000; // guarantee a hit
+
+  retireUnit(state, 'p2', 'front-left');
+  const replacement = placeRG(state, 'p2', 'TD01/003', 'front-left');
+  state.phase = 'battle-damage-step';
+  resolveDamage(state);
+
+  assert.equal(state.phase, 'battle-close-step');
+  assert.equal(state.players.p2.rearGuards['front-left'], replacement.instanceId);
+  assert.equal(target.zone, 'drop-zone');
 });

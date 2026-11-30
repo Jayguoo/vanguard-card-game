@@ -1,0 +1,8 @@
+- generic [ref=e2]:
+  - generic: "---"
+  - generic [ref=e3]:
+    - generic [ref=e5]: Cardfight!! Vanguard fan project · UI inspired by VANGUARD Dear Days
+    - generic [ref=e6]:
+      - text: Connecting...
+      - generic [ref=e8]: ver. 0.1
+    - generic [ref=e9] [cursor=pointer]: PRESS ANY BUTTON

@@ -236,7 +236,8 @@ export function useSocket(
   // Game action
   const sendAction = useCallback((action: GameAction): Promise<ActionResult> => {
     const socket = socketRef.current;
-    if (!socket) {
+    if (!socket?.connected) {
+      setAppState(prev => ({ ...prev, error: 'Disconnected — this move was not sent.' }));
       return Promise.resolve({ success: false, error: 'Not connected' });
     }
 

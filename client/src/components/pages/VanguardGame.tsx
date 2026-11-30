@@ -1096,13 +1096,11 @@ export const VanguardGame: React.FC<VanguardGameProps> = ({
   const [showTriggerOverlay, setShowTriggerOverlay] = useState(false);
   const [triggerExiting, setTriggerExiting] = useState(false);
   const triggerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const prevTriggerIdRef = useRef<string | null>(null);
+  const triggerRevealId = triggerRevealCard?.instanceId ?? null;
 
   useEffect(() => {
-    const currentId = triggerRevealCard?.instanceId ?? null;
-    if (currentId && currentId !== prevTriggerIdRef.current) {
+    if (triggerRevealId) {
       // New trigger appeared — show overlay
-      prevTriggerIdRef.current = currentId;
       setShowTriggerOverlay(true);
       setTriggerExiting(false);
 
@@ -1113,16 +1111,15 @@ export const VanguardGame: React.FC<VanguardGameProps> = ({
       triggerTimerRef.current = setTimeout(() => {
         setTriggerExiting(true);
         // Wait for exit animation then hide
-        setTimeout(() => {
+        triggerTimerRef.current = setTimeout(() => {
           setShowTriggerOverlay(false);
           setTriggerExiting(false);
         }, 250);
       }, 3000);
     }
 
-    if (!currentId) {
+    if (!triggerRevealId) {
       // Trigger resolved — hide immediately
-      prevTriggerIdRef.current = null;
       if (triggerTimerRef.current) {
         clearTimeout(triggerTimerRef.current);
         triggerTimerRef.current = null;
@@ -1134,7 +1131,7 @@ export const VanguardGame: React.FC<VanguardGameProps> = ({
     return () => {
       if (triggerTimerRef.current) clearTimeout(triggerTimerRef.current);
     };
-  }, [triggerRevealCard]);
+  }, [triggerRevealId]);
 
   // Damage flash effect
   const [showDamageFlash, setShowDamageFlash] = useState(false);

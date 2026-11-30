@@ -49,7 +49,11 @@
 
 .vg-game__header {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--playmat-visible-h);
+  translate: 0 var(--pin-top);
   z-index: 36;
   display: flex;
   align-items: flex-start;
@@ -114,12 +118,12 @@
   left: 50%;
   z-index: 5;
   width: 1120px;
-  height: 258px;
+  height: 220px;
   display: grid;
-  grid-template-columns: 164px 612px 164px;
+  grid-template-columns: 164px 500px 164px;
   align-items: center;
   justify-content: center;
-  gap: 60px;
+  gap: 28px;
   padding: 0;
   transform: translateX(-50%);
 }
@@ -130,13 +134,13 @@
 }
 
 .vg-game__opponent-side {
-  top: 6px;
-  transform: translateX(-50%) scale(0.9);
-  transform-origin: 50% 0;
+  /* Clears the pinned top band (phase banner, INFORMATION, opponent HUD) when panned to the top */
+  top: 128px;
 }
 
 .vg-game__my-side {
-  bottom: 88px;
+  /* Clears the pinned hand and self HUD when panned to the bottom */
+  bottom: 128px;
 }
 
 /* My footer (soul info) below the field */
@@ -173,10 +177,20 @@
 .vg-game__side-zone > .playmat-zone {
   width: 100%;
   padding: 3px 5px 5px;
-  border: 1px solid rgba(181, 231, 239, 0.3);
-  background: linear-gradient(145deg, rgba(16, 35, 43, 0.92), rgba(1, 7, 12, 0.98) 66%);
-  box-shadow: inset 0 0 18px rgba(53, 217, 237, 0.05), 0 5px 12px rgba(0, 0, 0, 0.38);
-  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  /* Brushed-metal zone panel (reference playmat DAMAGE/TRIGGER/DECK boxes) */
+  color: #2b2b2b;
+  border: 3px solid #8a8a8a;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.06) 0 1px, transparent 1px 3px),
+    #b4b4b4;
+}
+
+.vg-game__side-zone > .playmat-zone .playmat-zone__header,
+.vg-game__side-zone > .playmat-zone .playmat-zone__header strong {
+  color: #2b2b2b;
+  border-bottom-color: #8a8a8a;
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .vg-game__side-zone .playmat-zone--deck,
@@ -534,6 +548,7 @@
   position: absolute;
   left: 50%;
   bottom: -24px;
+  translate: 0 var(--pin-bottom);
   z-index: 24;
   width: 780px;
   height: 132px;
@@ -547,7 +562,11 @@
 
 .vg-game__action-area {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--playmat-visible-h);
+  translate: 0 var(--pin-top);
   z-index: 40;
   pointer-events: none;
 }
