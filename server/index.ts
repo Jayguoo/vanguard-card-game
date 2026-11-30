@@ -156,7 +156,7 @@ app.use((req, res, next) => {
 });
 
 app.use(express.static(clientBuildPath));
-app.get('*', (_req, res, next) => {
+app.get('/{*splat}', (_req, res, next) => {
   // Only serve index.html for non-API/non-socket routes
   if (_req.path.startsWith('/socket.io') || _req.path === '/health') {
     return next();
