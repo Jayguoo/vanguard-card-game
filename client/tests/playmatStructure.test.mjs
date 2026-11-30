@@ -152,3 +152,15 @@ test('Dear Days board fills large desktop viewports and anchors phase HUD top-le
   assert.match(playmatCss, /\.playmat\s*\{[^}]*overflow:\s*clip/s);
   assert.match(gameCss, /\.vg-game__header\s*\{[^}]*align-items:\s*flex-start/s);
 });
+
+test('phase bar displays the turn countdown clock on the playmat', async () => {
+  const phaseBar = await source('src/components/ui/PhaseBar.tsx');
+  const phaseCss = await source('src/components/ui/PhaseBar.css');
+  const game = await source('src/components/pages/VanguardGame.tsx');
+
+  assert.match(phaseBar, /turnTimer\?:\s*TurnTimerState/);
+  assert.match(phaseBar, /phase-bar__timer/);
+  assert.match(phaseCss, /\.phase-bar__timer/);
+  assert.match(phaseCss, /\.phase-bar__timer--urgent/);
+  assert.match(game, /turnTimer=\{gameState\.turnTimer\}/);
+});
