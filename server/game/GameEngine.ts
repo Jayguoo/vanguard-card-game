@@ -28,7 +28,7 @@ import {
   closeBattle, retireUnit,
 } from './combat';
 import { assignTriggerEffects, recalculateBattlePowers } from './triggers';
-import { getStateForPlayer } from './stateProjection';
+import { getStateForPlayer, getStateForSpectator } from './stateProjection';
 import {
   checkAbilitiesForEvent,
   processAbilityQueue,
@@ -155,6 +155,10 @@ export class GameEngine {
    */
   getStateForPlayer(playerId: string): PublicVanguardGameState {
     return getStateForPlayer(this.state, playerId, this.getTurnTimerState());
+  }
+
+  getStateForSpectator(): PublicVanguardGameState {
+    return getStateForSpectator(this.state, this.getTurnTimerState());
   }
 
   getTurnTimerState(now = Date.now()): TurnTimerState {

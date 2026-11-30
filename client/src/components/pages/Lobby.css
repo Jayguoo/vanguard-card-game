@@ -759,3 +759,23 @@
     font-size: 16px;
   }
 }
+
+.fight-actions-row {
+  display: flex;
+  gap: 10px;
+}
+
+.fight-actions-row .btn {
+  flex: 1;
+}
+
+.btn-quick-match {
+  background: linear-gradient(135deg, #0ea5e9, #0284c7);
+  color: #fff;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  font-weight: 700;
+}
+
+.btn-quick-match:hover:not(:disabled) {
+  filter: brightness(1.1);
+}

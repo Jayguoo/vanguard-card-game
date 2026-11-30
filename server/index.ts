@@ -27,6 +27,9 @@ import {
   setPlayerCustomDeck,
   setPlayerReady,
   areAllPlayersReady,
+  addSpectator,
+  removeSpectator,
+  getRoomBySpectatorId,
 } from './rooms/roomManager';
 import { validateCustomDeck } from './game/deckBuilder';
 import { GameEngine } from './game/GameEngine';
@@ -43,6 +46,9 @@ import {
   getUserIdForSocket,
   setOnline,
   setOffline,
+  getSavedDecks,
+  saveUserDeck,
+  deleteUserDeck,
   addFriend,
   removeFriend,
   getFriendsList,
@@ -173,6 +179,18 @@ rateLimiter.addRule('game:action', 30, 1000);
 rateLimiter.addRule('room:create', 3, 60000);
 rateLimiter.addRule('room:join', 5, 60000);
 rateLimiter.addRule('room:list', 10, 10000);
+
+// Quick-matchmaking queue
+interface MatchmakingEntry {
+  socketId: string;
+  playerName: string;
+}
+const matchmakingQueue: MatchmakingEntry[] = [];
+
+function removeFromMatchmaking(socketId: string): void {
+  const idx = matchmakingQueue.findIndex(e => e.socketId === socketId);
+  if (idx >= 0) matchmakingQueue.splice(idx, 1);
+}
 rateLimiter.addRule('auth:register', 3, 60000);
 rateLimiter.addRule('auth:login', 5, 60000);
 rateLimiter.addRule('deck:submitCustom', 5, 10000);
@@ -304,6 +322,137 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
   socket.on('room:list', (callback) => {
     if (!rateLimiter.check(socket.id, 'room:list')) { callback([]); return; }
     callback(getPublicRoomList());
+  });
+
+  socket.on('room:spectate', (roomId, callback) => {
+    try {
+      removeFromMatchmaking(socket.id);
+      const res = addSpectator(roomId, socket.id);
+      if ('error' in res) {
+        callback({ success: false, error: res.error });
+        return;
+      }
+
+      const { room } = res;
+      socket.join(room.id);
+      io.to(room.id).emit('room:update', toPublicRoom(room));
+      io.emit('room:listUpdate', getPublicRoomList());
+
+      callback({
+        success: true,
+        room: toPublicRoom(room),
+        playerId: socket.id,
+        isSpectator: true,
+      });
+
+      const engine = gameEngines.get(room.id);
+      if (engine && room.roomState === 'playing') {
+        socket.emit('game:stateUpdate', engine.getStateForSpectator());
+      }
+    } catch {
+      callback({ success: false, error: 'Failed to spectate room' });
+    }
+  });
+
+  // ----------------------------------------
+  // MATCHMAKING
+  // ----------------------------------------
+
+  socket.on('matchmaking:join', (playerName, callback) => {
+    const safeName = (playerName || '').trim().replace(/[<>&"'\/\\]/g, '').slice(0, 20);
+    if (!safeName) {
+      callback({ success: false, error: 'Player name is required' });
+      return;
+    }
+
+    if (getRoomByPlayerId(socket.id) || getRoomBySpectatorId(socket.id)) {
+      callback({ success: false, error: 'Already in a room' });
+      return;
+    }
+
+    // Remove self if already queued
+    removeFromMatchmaking(socket.id);
+
+    // Pair with the oldest waiting player whose socket is still connected
+    while (matchmakingQueue.length > 0) {
+      const opponent = matchmakingQueue.shift()!;
+      const oppSocket = io.sockets.sockets.get(opponent.socketId);
+      if (!oppSocket || !oppSocket.connected || getRoomByPlayerId(opponent.socketId)) {
+        continue;
+      }
+
+      const room = createRoom(opponent.socketId, opponent.playerName, 'public', null);
+      oppSocket.join(room.id);
+
+      const joinName = safeName.toLowerCase() === opponent.playerName.toLowerCase()
+        ? `${safeName} (2)`.slice(0, 20)
+        : safeName;
+
+      const joined = joinRoom(room.id, socket.id, joinName, null);
+      if ('error' in joined) {
+        // Fallback: leave opponent room? Shouldn't happen on fresh room
+        callback({ success: false, error: joined.error });
+        return;
+      }
+
+      socket.join(room.id);
+      const publicRoom = toPublicRoom(room);
+      io.to(room.id).emit('room:update', publicRoom);
+      io.emit('room:listUpdate', getPublicRoomList());
+
+      oppSocket.emit('matchmaking:matched', { room: publicRoom, playerId: opponent.socketId });
+      callback({
+        success: true,
+        matched: true,
+        room: publicRoom,
+        playerId: socket.id,
+      });
+      return;
+    }
+
+    matchmakingQueue.push({ socketId: socket.id, playerName: safeName });
+    callback({ success: true, matched: false, queued: true });
+  });
+
+  socket.on('matchmaking:leave', (callback) => {
+    removeFromMatchmaking(socket.id);
+    if (callback) callback();
+  });
+
+  // ----------------------------------------
+  // SAVED DECKS (PER USER)
+  // ----------------------------------------
+
+  socket.on('decks:list', (callback) => {
+    const uid = socket.data.userId as string | undefined;
+    if (!uid) {
+      callback([]);
+      return;
+    }
+    callback(getSavedDecks(uid));
+  });
+
+  socket.on('decks:save', (composition, existingId, callback) => {
+    const uid = socket.data.userId as string | undefined;
+    if (!uid) {
+      callback({ success: false, error: 'Must be signed in to save decks to account' });
+      return;
+    }
+    const validationError = validateCustomDeck(composition);
+    if (validationError) {
+      callback({ success: false, error: validationError });
+      return;
+    }
+    callback(saveUserDeck(uid, composition, existingId));
+  });
+
+  socket.on('decks:delete', (deckId, callback) => {
+    const uid = socket.data.userId as string | undefined;
+    if (!uid) {
+      callback({ success: false, error: 'Must be signed in to delete account decks' });
+      return;
+    }
+    callback(deleteUserDeck(uid, deckId));
   });
 
   // ----------------------------------------
@@ -574,6 +723,7 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
   socket.on('disconnect', () => {
     console.log(`Player disconnected: ${socket.id}`);
     rateLimiter.clearSocket(socket.id);
+    removeFromMatchmaking(socket.id);
 
     // Track offline status for authenticated users
     const uid = socket.data.userId as string | undefined;
@@ -610,6 +760,13 @@ function broadcastGameState(roomId: string, engine: GameEngine): void {
   for (const playerId of engine.getPlayerIds()) {
     const state = engine.getStateForPlayer(playerId);
     io.to(playerId).emit('game:stateUpdate', state);
+  }
+  const room = getRoom(roomId);
+  if (room && room.spectators.length > 0) {
+    const specState = engine.getStateForSpectator();
+    for (const sid of room.spectators) {
+      io.to(sid).emit('game:stateUpdate', specState);
+    }
   }
 }
 
@@ -706,6 +863,14 @@ function scheduleRevealResolve(roomId: string, engine: GameEngine): void {
  * Handle player leaving.
  */
 function handlePlayerLeave(socket: Socket): void {
+  const specRoom = removeSpectator(socket.id);
+  if (specRoom) {
+    socket.leave(specRoom.id);
+    io.to(specRoom.id).emit('room:update', toPublicRoom(specRoom));
+    io.emit('room:listUpdate', getPublicRoomList());
+    return;
+  }
+
   const room = getRoomByPlayerId(socket.id);
   const result = leaveRoom(socket.id);
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { RoomResponse, RoomVisibility, PublicRoomListItem, AuthUser, UserStats, FriendInfo } from '../../shared/types';
+import { RoomResponse, MatchmakingResponse, RoomVisibility, PublicRoomListItem, AuthUser, UserStats, FriendInfo } from '../../shared/types';
 import { CARD_DATABASE } from '../../shared/cardDatabase';
 import { SavedDeck } from '../../hooks/useSavedDecks';
 import { StatsPanel } from '../overlays/StatsPanel';
@@ -11,6 +11,10 @@ interface LobbyProps {
   publicRooms: PublicRoomListItem[];
   onCreateRoom: (name: string, options: { visibility: RoomVisibility; password?: string }) => Promise<RoomResponse>;
   onJoinRoom: (roomId: string, name: string, password: string | null) => Promise<RoomResponse>;
+  onSpectateRoom: (roomId: string) => Promise<RoomResponse>;
+  isMatchmaking: boolean;
+  onQuickMatch: (name: string) => Promise<MatchmakingResponse>;
+  onCancelQuickMatch: () => void;
   onFetchRoomList: () => void;
   savedDecks: SavedDeck[];
   onOpenBuilder: () => void;
@@ -45,6 +49,10 @@ export const Lobby: React.FC<LobbyProps> = ({
   publicRooms,
   onCreateRoom,
   onJoinRoom,
+  onSpectateRoom,
+  isMatchmaking,
+  onQuickMatch,
+  onCancelQuickMatch,
   onFetchRoomList,
   onOpenBuilder,
   authUser,
@@ -136,6 +144,33 @@ export const Lobby: React.FC<LobbyProps> = ({
     setIsLoading(false);
     if (!response.success) {
       setError(response.error || 'Failed to join room');
+    }
+  };
+
+  const handleSpectate = async (roomId: string) => {
+    setIsLoading(true);
+    setError(null);
+    const response = await onSpectateRoom(roomId);
+    setIsLoading(false);
+    if (!response.success) {
+      setError(response.error || 'Failed to spectate room');
+    }
+  };
+
+  const handleQuickMatch = async () => {
+    if (isMatchmaking) {
+      onCancelQuickMatch();
+      return;
+    }
+    const name = getName();
+    if (!name) {
+      setError('Please enter your name');
+      return;
+    }
+    setError(null);
+    const response = await onQuickMatch(name);
+    if (!response.success) {
+      setError(response.error || 'Matchmaking failed');
     }
   };
 
@@ -397,13 +432,22 @@ export const Lobby: React.FC<LobbyProps> = ({
                       </div>
                     )}
 
-                    <button
-                      className="btn btn-primary"
-                      onClick={handleCreate}
-                      disabled={!isConnected || isLoading}
-                    >
-                      {isLoading ? 'Creating...' : 'Create Room'}
-                    </button>
+                    <div className="fight-actions-row">
+                      <button
+                        className="btn btn-primary"
+                        onClick={handleCreate}
+                        disabled={!isConnected || isLoading || isMatchmaking}
+                      >
+                        {isLoading ? 'Creating...' : 'Create Room'}
+                      </button>
+                      <button
+                        className={`btn ${isMatchmaking ? 'btn-secondary' : 'btn-quick-match'}`}
+                        onClick={handleQuickMatch}
+                        disabled={!isConnected || isLoading}
+                      >
+                        {isMatchmaking ? 'Searching... (Cancel)' : 'Quick Match'}
+                      </button>
+                    </div>
                   </div>
                 )}
 
@@ -434,14 +478,25 @@ export const Lobby: React.FC<LobbyProps> = ({
                             </div>
                             <span className="room-list__players">
                               {room.playerCount}/{room.maxPlayers}
+                              {room.spectatorCount > 0 ? ` · ${room.spectatorCount} watching` : ''}
                             </span>
-                            <button
-                              className="btn btn-secondary room-list__join-btn"
-                              onClick={() => handleJoinPublic(room.id)}
-                              disabled={!isConnected || isLoading}
-                            >
-                              Join
-                            </button>
+                            {room.roomState === 'playing' ? (
+                              <button
+                                className="btn btn-secondary room-list__join-btn"
+                                onClick={() => handleSpectate(room.id)}
+                                disabled={!isConnected || isLoading}
+                              >
+                                Spectate
+                              </button>
+                            ) : (
+                              <button
+                                className="btn btn-secondary room-list__join-btn"
+                                onClick={() => handleJoinPublic(room.id)}
+                                disabled={!isConnected || isLoading}
+                              >
+                                Join
+                              </button>
+                            )}
                           </div>
                         ))
                       )}

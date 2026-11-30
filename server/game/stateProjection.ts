@@ -195,6 +195,34 @@ export function getStateForPlayer(
   };
 }
 
+export function getStateForSpectator(
+  state: VanguardGameState,
+  turnTimer: TurnTimerState = { activePlayerId: null, remainingMs: 0, durationMs: 0 },
+): PublicVanguardGameState {
+  const [p1Id, p2Id] = state.playerIds;
+  const p1Public = buildPublicPlayerState(state, p1Id);
+
+  return {
+    phase: state.phase,
+    turnPlayerId: state.turnPlayerId,
+    turnNumber: state.turnNumber,
+    firstPlayerId: state.firstPlayerId,
+    myState: {
+      ...p1Public,
+      hand: [],
+      soul: state.players[p1Id].soul.map(id => toPublicCard(state.allCards[id])),
+    },
+    opponentState: buildPublicPlayerState(state, p2Id),
+    battle: buildPublicBattleState(state),
+    rps: null,
+    winner: state.winner,
+    actionLog: state.actionLog.slice(-50),
+    abilityPending: buildPublicAbilityPending(state),
+    activatableACTAbilities: {},
+    turnTimer,
+  };
+}
+
 function buildPublicAbilityPending(
   state: VanguardGameState,
 ): PublicAbilityPendingState | null {

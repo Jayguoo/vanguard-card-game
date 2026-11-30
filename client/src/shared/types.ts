@@ -460,6 +460,13 @@ export interface CustomDeckComposition {
   cards: { cardId: string; count: number }[];
 }
 
+export interface SavedDeck {
+  id: string;
+  name: string;
+  createdAt: number;
+  composition: CustomDeckComposition;
+}
+
 // ============================================
 // ROOM / LOBBY TYPES
 // ============================================
@@ -480,6 +487,7 @@ export interface RoomPlayer {
 export interface GameRoom {
   id: string;
   players: RoomPlayer[];
+  spectators: string[];
   roomState: RoomState;
   maxPlayers: 2;
   visibility: RoomVisibility;
@@ -489,6 +497,7 @@ export interface GameRoom {
 export interface PublicGameRoom {
   id: string;
   players: RoomPlayer[];
+  spectatorCount: number;
   roomState: RoomState;
   maxPlayers: number;
   visibility: RoomVisibility;
@@ -500,6 +509,8 @@ export interface PublicRoomListItem {
   hostName: string;
   playerCount: number;
   maxPlayers: number;
+  roomState: RoomState;
+  spectatorCount: number;
 }
 
 // ============================================
@@ -542,14 +553,32 @@ export interface RoomResponse {
   success: boolean;
   room?: PublicGameRoom;
   playerId?: string;
+  isSpectator?: boolean;
+  error?: string;
+}
+
+export interface MatchmakingResponse {
+  success: boolean;
+  matched?: boolean;
+  queued?: boolean;
+  room?: PublicGameRoom;
+  playerId?: string;
   error?: string;
 }
 
 export interface ClientToServerEvents {
   'room:create': (playerName: string, options: { visibility: RoomVisibility; password?: string }, callback: (response: RoomResponse) => void) => void;
   'room:join': (roomId: string, playerName: string, password: string | null, callback: (response: RoomResponse) => void) => void;
+  'room:spectate': (roomId: string, callback: (response: RoomResponse) => void) => void;
   'room:leave': () => void;
   'room:list': (callback: (rooms: PublicRoomListItem[]) => void) => void;
+
+  'matchmaking:join': (playerName: string, callback: (response: MatchmakingResponse) => void) => void;
+  'matchmaking:leave': (callback?: () => void) => void;
+
+  'decks:list': (callback: (decks: SavedDeck[]) => void) => void;
+  'decks:save': (composition: CustomDeckComposition, existingId: string | undefined, callback: (response: { success: boolean; deck?: SavedDeck; decks?: SavedDeck[]; error?: string }) => void) => void;
+  'decks:delete': (deckId: string, callback: (response: { success: boolean; decks?: SavedDeck[]; error?: string }) => void) => void;
 
   'deck:select': (deckId: DeckId) => void;
   'deck:submitCustom': (deck: CustomDeckComposition, callback: (response: { success: boolean; error?: string }) => void) => void;
@@ -576,6 +605,7 @@ export interface ServerToClientEvents {
   'room:playerLeft': (playerId: string) => void;
   'room:update': (room: PublicGameRoom) => void;
   'room:listUpdate': (rooms: PublicRoomListItem[]) => void;
+  'matchmaking:matched': (data: { room: PublicGameRoom; playerId: string }) => void;
 
   'deck:playerSelected': (playerId: string, deckId: DeckId | 'custom') => void;
   'deck:playerReady': (playerId: string) => void;

@@ -3,7 +3,7 @@ import path from 'path';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { nanoid } from 'nanoid';
-import { AuthUser, AuthResponse, UserStats, FriendInfo } from '../../shared/types';
+import { AuthUser, AuthResponse, UserStats, FriendInfo, SavedDeck, CustomDeckComposition } from '../../shared/types';
 
 const DATA_DIR = path.join(__dirname, 'data');
 const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
@@ -24,6 +24,7 @@ interface StoredUser {
   fighterName: string;
   friends: string[];
   stats: { gamesPlayed: number; wins: number; losses: number; currentStreak: number };
+  savedDecks?: SavedDeck[];
   createdAt: number;
 }
 
@@ -320,4 +321,66 @@ export function getSocketIdsForUser(userId: string): Set<string> | undefined {
 
 export function getUserIdForSocket(socketId: string): string | null {
   return socketToUser.get(socketId) || null;
+}
+
+// ============================================
+// SAVED DECKS PER USER
+// ============================================
+
+const MAX_USER_DECKS = 4;
+
+export function getSavedDecks(userId: string): SavedDeck[] {
+  const user = accounts.users[userId];
+  if (!user) return [];
+  return user.savedDecks ?? [];
+}
+
+export function saveUserDeck(
+  userId: string,
+  composition: CustomDeckComposition,
+  existingId?: string,
+): { success: boolean; deck?: SavedDeck; decks?: SavedDeck[]; error?: string } {
+  const user = accounts.users[userId];
+  if (!user) return { success: false, error: 'User not found' };
+
+  const current = user.savedDecks ?? [];
+  const id = existingId ?? `deck-${Date.now()}-${nanoid(6)}`;
+  const idx = current.findIndex(d => d.id === id);
+
+  if (idx < 0 && current.length >= MAX_USER_DECKS) {
+    return { success: false, error: `Maximum of ${MAX_USER_DECKS} saved decks reached` };
+  }
+
+  const deck: SavedDeck = {
+    id,
+    name: composition.name.trim() || 'Custom Deck',
+    createdAt: idx >= 0 ? current[idx].createdAt : Date.now(),
+    composition: {
+      ...composition,
+      name: composition.name.trim() || 'Custom Deck',
+    },
+  };
+
+  const next = idx >= 0 ? current.map(d => (d.id === id ? deck : d)) : [...current, deck];
+  user.savedDecks = next;
+  saveAccounts();
+  return { success: true, deck, decks: next };
+}
+
+export function deleteUserDeck(
+  userId: string,
+  deckId: string,
+): { success: boolean; decks?: SavedDeck[]; error?: string } {
+  const user = accounts.users[userId];
+  if (!user) return { success: false, error: 'User not found' };
+
+  const current = user.savedDecks ?? [];
+  const next = current.filter(d => d.id !== deckId);
+  if (next.length === current.length) {
+    return { success: false, error: 'Deck not found' };
+  }
+
+  user.savedDecks = next;
+  saveAccounts();
+  return { success: true, decks: next };
 }
