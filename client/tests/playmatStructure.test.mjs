@@ -38,7 +38,9 @@ test('responsive playmat preserves ratio and reduced-motion behavior', async () 
   const playmatCss = await source('src/components/field/Playmat.css');
   const gameCss = await source('src/components/pages/VanguardGame.css');
 
-  assert.match(playmatCss, /aspect-ratio:/);
+  assert.match(playmatCss, /width:\s*1280px/);
+  assert.match(playmatCss, /height:\s*960px/);
+  assert.match(playmatCss, /--playmat-scale/);
   assert.match(playmatCss, /@media\s*\(max-width:/);
   assert.match(playmatCss, /prefers-reduced-motion:\s*reduce/);
   assert.match(playmatCss, /\.interaction-overlay\s*\{[^}]*min-height:\s*0/s);
@@ -109,7 +111,7 @@ test('Dear Days HUD and commands live inside the playmat instead of a side rail'
   const playmatEnd = game.indexOf('</Playmat>');
   const actionArea = game.indexOf('vg-game__action-area');
   assert.ok(playmatStart >= 0 && actionArea > playmatStart && actionArea < playmatEnd);
-  assert.match(gameCss, /\.vg-game__action-area\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/s);
+  assert.match(gameCss, /\.vg-game__action-area\s*\{[^}]*position:\s*absolute[^}]*top:\s*0[^}]*left:\s*0[^}]*right:\s*0/s);
   assert.doesNotMatch(playmat, /actionSpace/);
   assert.match(hud, /player-hud__avatar/);
   assert.match(hud, /avatarImage\?:\s*string/);
