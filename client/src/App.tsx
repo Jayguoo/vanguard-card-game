@@ -19,7 +19,13 @@ function App() {
     (user) => updateUser(user),
     () => clearAuth(),
   );
-  const { savedDecks, saveDeck, deleteDeck } = useSavedDecks();
+  const { savedDecks, saveDeck, deleteDeck } = useSavedDecks({
+    isLoggedIn: authState.isLoggedIn,
+    isConnected: appState.isConnected,
+    listUserDecks: actions.listUserDecks,
+    saveUserDeck: actions.saveUserDeck,
+    deleteUserDeck: actions.deleteUserDeck,
+  });
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState<SavedDeck | null>(null);
 
@@ -50,6 +56,10 @@ function App() {
           publicRooms={appState.publicRooms}
           onCreateRoom={actions.createRoom}
           onJoinRoom={actions.joinRoom}
+          onSpectateRoom={actions.spectateRoom}
+          isMatchmaking={appState.isMatchmaking}
+          onQuickMatch={actions.joinMatchmaking}
+          onCancelQuickMatch={actions.leaveMatchmaking}
           onFetchRoomList={actions.fetchRoomList}
           savedDecks={savedDecks}
           onOpenBuilder={() => { setEditingDeck(null); setBuilderOpen(true); }}
@@ -83,8 +93,17 @@ function App() {
       </>
     );
   } else if (appState.room.roomState === 'deck-select' || appState.room.roomState === 'waiting') {
-    // Show deck selection phase
-    screen = (
+    if (appState.isSpectator) {
+      screen = (
+        <div className="vg-loading">
+          <div className="vg-loading__spinner" />
+          <p>Spectating room {appState.room.id} — waiting for players to start...</p>
+          <button className="vg-game__leave-btn" onClick={actions.leaveRoom}>Leave</button>
+        </div>
+      );
+    } else {
+      // Show deck selection phase
+      screen = (
       <>
         <DeckSelect
           room={appState.room}
@@ -117,14 +136,17 @@ function App() {
           />
         )}
       </>
-    );
+      );
+    }
   } else if (appState.gameState && (appState.room.roomState === 'playing' || appState.room.roomState === 'finished')) {
     // Show game
     screen = (
       <VanguardGame
         gameState={appState.gameState}
         myId={appState.myId || ''}
+        isSpectator={appState.isSpectator}
         onAction={async (action) => {
+          if (appState.isSpectator) return;
           const result = await actions.sendAction(action);
           if (!result.success && result.error) {
             console.error('Action failed:', result.error);

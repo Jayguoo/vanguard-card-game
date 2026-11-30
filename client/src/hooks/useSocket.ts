@@ -7,9 +7,11 @@ import {
   PublicRoomListItem,
   PublicVanguardGameState,
   RoomResponse,
+  MatchmakingResponse,
   RoomVisibility,
   DeckId,
   CustomDeckComposition,
+  SavedDeck,
   GameAction,
   ActionResult,
   AuthResponse,
@@ -31,6 +33,8 @@ export interface AppState {
   gameState: PublicVanguardGameState | null;
   myId: string | null;
   isConnected: boolean;
+  isSpectator: boolean;
+  isMatchmaking: boolean;
   error: string | null;
   publicRooms: PublicRoomListItem[];
   latencyMs: number | null;
@@ -52,6 +56,8 @@ export function useSocket(
     gameState: null,
     myId: null,
     isConnected: false,
+    isSpectator: false,
+    isMatchmaking: false,
     error: null,
     publicRooms: [],
     latencyMs: null,
@@ -108,6 +114,16 @@ export function useSocket(
 
     socket.on('room:listUpdate', (rooms) => {
       setAppState(prev => ({ ...prev, publicRooms: rooms }));
+    });
+
+    socket.on('matchmaking:matched', ({ room, playerId }) => {
+      setAppState(prev => ({
+        ...prev,
+        room,
+        myId: playerId || prev.myId,
+        isMatchmaking: false,
+        isSpectator: false,
+      }));
     });
 
     // Deck selection events
@@ -206,7 +222,58 @@ export function useSocket(
       ...prev,
       room: null,
       gameState: null,
+      isSpectator: false,
+      isMatchmaking: false,
     }));
+  }, []);
+
+  const spectateRoom = useCallback((roomId: string): Promise<RoomResponse> => {
+    return new Promise(resolve => {
+      if (!socketRef.current) {
+        resolve({ success: false, error: 'Not connected' });
+        return;
+      }
+      socketRef.current.emit('room:spectate', roomId, response => {
+        if (response.success && response.room) {
+          setAppState(prev => ({
+            ...prev,
+            room: response.room!,
+            myId: response.playerId || prev.myId,
+            isSpectator: true,
+            isMatchmaking: false,
+          }));
+        }
+        resolve(response);
+      });
+    });
+  }, []);
+
+  const joinMatchmaking = useCallback((playerName: string): Promise<MatchmakingResponse> => {
+    return new Promise(resolve => {
+      if (!socketRef.current) {
+        resolve({ success: false, error: 'Not connected' });
+        return;
+      }
+      socketRef.current.emit('matchmaking:join', playerName, response => {
+        if (response.success && response.matched && response.room) {
+          setAppState(prev => ({
+            ...prev,
+            room: response.room!,
+            myId: response.playerId || prev.myId,
+            isMatchmaking: false,
+            isSpectator: false,
+          }));
+        } else if (response.success && response.queued) {
+          setAppState(prev => ({ ...prev, isMatchmaking: true }));
+        }
+        resolve(response);
+      });
+    });
+  }, []);
+
+  const leaveMatchmaking = useCallback(() => {
+    socketRef.current?.emit('matchmaking:leave');
+    setAppState(prev => ({ ...prev, isMatchmaking: false }));
   }, []);
 
   // Deck selection
@@ -313,13 +380,38 @@ export function useSocket(
     });
   }, []);
 
+  // Saved decks per user
+  const listUserDecks = useCallback((): Promise<SavedDeck[]> => {
+    return new Promise(resolve => {
+      if (!socketRef.current) { resolve([]); return; }
+      socketRef.current.emit('decks:list', resolve);
+    });
+  }, []);
+
+  const saveUserDeck = useCallback((composition: CustomDeckComposition, existingId?: string): Promise<{ success: boolean; deck?: SavedDeck; decks?: SavedDeck[]; error?: string }> => {
+    return new Promise(resolve => {
+      if (!socketRef.current) { resolve({ success: false, error: 'Not connected' }); return; }
+      socketRef.current.emit('decks:save', composition, existingId, resolve);
+    });
+  }, []);
+
+  const deleteUserDeck = useCallback((deckId: string): Promise<{ success: boolean; decks?: SavedDeck[]; error?: string }> => {
+    return new Promise(resolve => {
+      if (!socketRef.current) { resolve({ success: false, error: 'Not connected' }); return; }
+      socketRef.current.emit('decks:delete', deckId, resolve);
+    });
+  }, []);
+
   return {
     appState,
     actions: {
       createRoom,
       joinRoom,
+      spectateRoom,
       leaveRoom,
       fetchRoomList,
+      joinMatchmaking,
+      leaveMatchmaking,
       selectDeck,
       submitCustomDeck,
       readyUp,
@@ -332,6 +424,9 @@ export function useSocket(
       addFriend,
       removeFriend,
       updateFighterName,
+      listUserDecks,
+      saveUserDeck,
+      deleteUserDeck,
     },
   };
 }

@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid';
 
 const rooms = new Map<string, GameRoom>();
 const playerRooms = new Map<string, string>();
+const spectatorRooms = new Map<string, string>();
 
 function generateRoomCode(): string {
   return nanoid(8).toUpperCase();
@@ -24,6 +25,7 @@ export function createRoom(hostId: string, hostName: string, visibility: RoomVis
   const room: GameRoom = {
     id: roomId,
     players: [host],
+    spectators: [],
     roomState: 'waiting',
     maxPlayers: 2,
     visibility,
@@ -167,10 +169,44 @@ export function setPlayerConnected(playerId: string, connected: boolean): void {
   if (player) player.isConnected = connected;
 }
 
+export function addSpectator(roomId: string, spectatorId: string): { room: GameRoom } | { error: string } {
+  const room = rooms.get(roomId.toUpperCase());
+  if (!room) return { error: 'Room not found' };
+  if (room.visibility !== 'public') return { error: 'Cannot spectate a private room' };
+  if (room.roomState !== 'playing' && room.roomState !== 'deck-select') {
+    return { error: 'Match has not started yet' };
+  }
+  if (room.players.some(p => p.id === spectatorId)) {
+    return { error: 'Already a player in this room' };
+  }
+  if (!room.spectators.includes(spectatorId)) {
+    room.spectators.push(spectatorId);
+  }
+  spectatorRooms.set(spectatorId, room.id);
+  return { room };
+}
+
+export function removeSpectator(spectatorId: string): GameRoom | null {
+  const roomId = spectatorRooms.get(spectatorId);
+  if (!roomId) return null;
+  spectatorRooms.delete(spectatorId);
+  const room = rooms.get(roomId);
+  if (!room) return null;
+  room.spectators = room.spectators.filter(id => id !== spectatorId);
+  return room;
+}
+
+export function getRoomBySpectatorId(spectatorId: string): GameRoom | undefined {
+  const roomId = spectatorRooms.get(spectatorId);
+  if (!roomId) return undefined;
+  return rooms.get(roomId);
+}
+
 export function toPublicRoom(room: GameRoom): PublicGameRoom {
   return {
     id: room.id,
     players: room.players.map(p => ({ ...p, customDeck: p.customDeck ? { name: p.customDeck.name, starterVanguardId: p.customDeck.starterVanguardId, cards: [] } : null })),
+    spectatorCount: room.spectators.length,
     roomState: room.roomState,
     maxPlayers: room.maxPlayers,
     visibility: room.visibility,
@@ -181,12 +217,17 @@ export function toPublicRoom(room: GameRoom): PublicGameRoom {
 export function getPublicRoomList(): PublicRoomListItem[] {
   const list: PublicRoomListItem[] = [];
   for (const room of rooms.values()) {
-    if (room.visibility === 'public' && room.roomState === 'waiting' && room.players.length < room.maxPlayers) {
+    if (room.visibility !== 'public') continue;
+    const isJoinable = room.roomState === 'waiting' && room.players.length < room.maxPlayers;
+    const isSpectatable = room.roomState === 'playing';
+    if (isJoinable || isSpectatable) {
       list.push({
         id: room.id,
         hostName: room.players.find(p => p.isHost)?.name ?? 'Unknown',
         playerCount: room.players.length,
         maxPlayers: room.maxPlayers,
+        roomState: room.roomState,
+        spectatorCount: room.spectators.length,
       });
     }
   }

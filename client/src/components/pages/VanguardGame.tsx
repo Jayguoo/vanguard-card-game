@@ -48,6 +48,7 @@ function formatPositionLabel(pos: FieldPosition): string {
 interface VanguardGameProps {
   gameState: PublicVanguardGameState;
   myId: string;
+  isSpectator?: boolean;
   onAction: (action: GameAction) => Promise<void>;
   onLeave: () => void;
   error: string | null;
@@ -56,6 +57,7 @@ interface VanguardGameProps {
 export const VanguardGame: React.FC<VanguardGameProps> = ({
   gameState,
   myId,
+  isSpectator = false,
   onAction,
   onLeave,
   error,
@@ -1223,6 +1225,11 @@ export const VanguardGame: React.FC<VanguardGameProps> = ({
             turnTimer={gameState.turnTimer}
             myPlayerId={myState.id}
           />
+          {isSpectator && (
+            <span className="vg-game__spectator-badge" style={{ padding: '4px 10px', background: 'rgba(14, 165, 233, 0.2)', border: '1px solid rgba(56, 189, 248, 0.5)', borderRadius: 4, fontSize: 12, fontWeight: 700, color: '#bae6fd' }}>
+              Spectating
+            </span>
+          )}
           <button className="vg-game__leave-btn" onClick={onLeave}>Leave</button>
         </div>
         <BattleArrow battle={battle} boardRef={boardRef} isMyTurn={isMyTurn} />
