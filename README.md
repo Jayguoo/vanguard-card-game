@@ -1,148 +1,117 @@
-# 🃏 Real-Time Multiplayer Card Game
+# VanguardWeb
 
-A real-time multiplayer card game built with React, Socket.io, and TypeScript.
+A real-time multiplayer **Cardfight!! Vanguard** web application built with React, TypeScript, Vite, Express, and Socket.IO.
 
 ## Features
 
-- **Real-time gameplay**: Actions are instantly synchronized across all players
-- **Room system**: Create or join game rooms with 6-character codes
-- **Turn-based mechanics**: Players take turns playing or drawing cards
-- **Simple rules**: Match cards by suit or value (like Crazy Eights/Uno)
+- **Real-time Cardfight!! Vanguard gameplay**: Server-authoritative game engine (`GameEngine`) covering RPS setup, mulligan, stand/draw/ride/main/battle/end phases, boosting, guarding, intercepting, drive/damage checks, trigger assignment, and card abilities.
+- **Turn timer & game clock**: Server-enforced per-turn (`90s`) and opponent response (`45s`) countdowns with automatic pass/resolve on expiration and a live countdown clock in the playmat `PhaseBar`.
+- **Card database & deck builder**: Built-in `CARD_DATABASE` with deck composition validation, starter vanguard selection, and up to 4 custom saved decks per user account (persisted on the server when signed in, or in `localStorage` for guests).
+- **Game lobby, matchmaking & spectator mode**: Public/private room creation and search, ready-up deck selection, a **Quick Match** queue, and live **Spectate** support for ongoing public matches (with private hands hidden).
+- **Accounts, stats & friends**: Optional registration/login with JWT sessions, win/loss/streak tracking, and friends online status.
 
 ## Project Structure
 
-```
-card-game/
-├── shared/              # Shared types between client and server
-│   └── types.ts
-├── server/              # Node.js + Socket.io backend
-│   ├── index.ts         # Main server with socket handlers
-│   ├── gameLogic.ts     # Card game rules and deck utilities
-│   └── roomManager.ts   # Room creation and player management
-└── client/              # React + Vite frontend
-    └── src/
-        ├── hooks/
-        │   └── useSocket.ts      # Socket.io connection hook
-        └── components/
-            ├── Lobby.tsx         # Room create/join UI
-            ├── GameRoom.tsx      # Main game interface
-            └── Card.tsx          # Card display component
+```text
+VanguardWeb/
+├── shared/                      # Shared types, card database, and ability definitions
+│   ├── types.ts
+│   ├── cardDatabase.ts
+│   └── abilityDefinitions.ts
+├── server/                      # Node.js + Express 5 + Socket.IO backend
+│   ├── index.ts                 # HTTP server, Socket.IO handlers, matchmaking, timers
+│   ├── auth/                    # Account registration, login, stats, friends, saved decks
+│   ├── game/                    # GameEngine, combat, triggers, abilities, state projection
+│   ├── middleware/              # Rate limiting
+│   ├── rooms/                   # Room lifecycle and spectator management
+│   └── tests/                   # Server unit tests (node --test via tsx)
+└── client/                      # React 19 + TypeScript + Vite 8 frontend
+    ├── src/
+    │   ├── hooks/               # useSocket, useAuth, useSavedDecks, gameActionCoordinator
+    │   └── components/
+    │       ├── battle/          # ActionPanel, BattleArrow, TriggerReveal, AbilityOverlay, RPSOverlay
+    │       ├── cards/           # VanguardCard, HandArea
+    │       ├── field/           # Playmat, PlayerField, FieldCircle, DamageZone, DropZone, SoulViewer
+    │       ├── overlays/        # StatsPanel, OptionsPanel
+    │       ├── pages/           # AuthScreen, Lobby, DeckSelect, DeckBuilder, VanguardGame
+    │       └── ui/              # PhaseBar (with countdown clock), PingCounter
+    └── tests/                   # Client structure tests (node --test)
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 18+ installed
-- Two terminal windows (one for server, one for client)
+- Node.js 20+
+- Two terminal windows (one for the server, one for the client)
 
-### 1. Install Server Dependencies
-
-```bash
-cd server
-npm install
-```
-
-### 2. Install Client Dependencies
+### 1. Install Dependencies
 
 ```bash
-cd client
-npm install
+cd server && npm install
+cd ../client && npm install
 ```
 
-### 3. Start the Server
+### 2. Start the Server
 
 ```bash
 cd server
 npm run dev
 ```
 
-You should see:
-```
-╔════════════════════════════════════════╗
-║   🃏 Card Game Server Running          ║
-║   Port: 3001                           ║
-╚════════════════════════════════════════╝
-```
+The server listens on port `3001` by default (`http://localhost:3001/health`).
 
-### 4. Start the Client
+### 3. Start the Client
 
-In a new terminal:
+In a second terminal:
 
 ```bash
 cd client
 npm run dev
 ```
 
-The game will open at `http://localhost:5173`
+Open `http://localhost:5173` in your browser.
 
-## How to Play
+## Running Checks & Tests
 
-1. **Create a Room**: Enter your name and click "Create Room"
-2. **Share the Code**: Give the 6-character room code to friends
-3. **Friends Join**: They enter the code and their name to join
-4. **Start Game**: Host clicks "Start Game" (needs 2+ players)
-5. **Take Turns**:
-   - Click a card to select it, click again to play
-   - Cards must match the top card's suit OR value
-   - Click "Draw Card" if you can't play
-   - Click "End Turn" to pass
+```bash
+# Server
+cd server
+npx tsc --noEmit
+npm test
+npm run build
 
-## Game Rules
+# Client
+cd client
+npx tsc --noEmit
+npm test
+npm run build
+```
 
-- Each player starts with 7 cards
-- Match cards by **suit** (♥♦♣♠) or **value** (2-10, J, Q, K, A)
-- First player to empty their hand wins!
-
-## Architecture
-
-### Socket Events
+## Socket Events
 
 **Client → Server:**
-- `room:create` - Create a new game room
-- `room:join` - Join an existing room
-- `room:leave` - Leave the current room
-- `game:start` - Start the game (host only)
-- `game:playCard` - Play a card from hand
-- `game:drawCard` - Draw a card from deck
-- `game:endTurn` - End your turn
+- **Rooms & Matchmaking:** `room:create`, `room:join`, `room:spectate`, `room:leave`, `room:list`, `matchmaking:join`, `matchmaking:leave`
+- **Deck Select & Saved Decks:** `deck:select`, `deck:submitCustom`, `deck:ready`, `decks:list`, `decks:save`, `decks:delete`
+- **Gameplay:** `game:start`, `game:action`
+- **Auth, Stats & Friends:** `auth:register`, `auth:login`, `auth:updateFighterName`, `stats:get`, `friends:list`, `friends:add`, `friends:remove`
+- **Diagnostics:** `latency:ping`
 
 **Server → Client:**
-- `room:update` - Room state changed
-- `room:playerJoined` - New player joined
-- `room:playerLeft` - Player left
-- `game:started` - Game has begun
-- `game:yourHand` - Your private hand
-- `game:turnChanged` - It's someone's turn
-- `game:cardPlayed` - Card was played
-- `game:ended` - Game is over
-
-## Extending the Game
-
-### Add New Card Games
-
-1. Create new game logic in `server/gameLogic.ts`
-2. Add new socket events for game-specific actions
-3. Update the client to handle new rules
-
-### Add Features
-
-Ideas for extension:
-- [ ] Spectator mode
-- [ ] Chat system
-- [ ] Player statistics
-- [ ] Custom rules (draw 2, skip, reverse)
-- [ ] Persistent accounts with database
+- `room:update`, `room:playerJoined`, `room:playerLeft`, `room:listUpdate`, `matchmaking:matched`
+- `deck:playerSelected`, `deck:playerReady`, `deck:allReady`
+- `game:stateUpdate`
+- `auth:verified`, `auth:expired`, `friends:statusUpdate`, `error`
 
 ## Tech Stack
 
 | Component | Technology |
-|-----------|------------|
-| Frontend | React 18, TypeScript, Vite |
-| Backend | Node.js, Express, Socket.io |
-| Styling | CSS (no framework) |
-| Build | Vite (client), tsx (server) |
+|---|---|
+| Frontend | React 19, TypeScript 7, Vite 8 |
+| Backend | Node.js, Express 5, Socket.IO 4.8, TypeScript 7 |
+| Styling | Custom CSS |
+| Testing | Node.js built-in test runner (`node --test` / `tsx --test`) |
 
 ## License
 
-MIT - Feel free to use and modify!
+MIT
