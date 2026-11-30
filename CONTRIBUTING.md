@@ -1,4 +1,4 @@
-# Contributing to Vanguard Card Game
+# Contributing to VanguardWeb
 
 ## Branching Strategy (Git Flow)
 
@@ -40,8 +40,8 @@ Use [conventional commits](https://www.conventionalcommits.org/):
 
 ```bash
 # Clone the repo
-git clone https://github.com/Jayguoo/vanguard-card-game.git
-cd vanguard-card-game
+git clone https://github.com/Jayguoo/VanguardWeb.git
+cd VanguardWeb
 
 # Start the server
 cd server && npm install && npm run dev
