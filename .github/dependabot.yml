@@ -17,6 +17,10 @@ updates:
       - "dependencies"
       - "server"
     open-pull-requests-limit: 5
+    ignore:
+      # server uses CommonJS; nanoid v4+ is ESM-only
+      - dependency-name: "nanoid"
+        versions: [">= 4.0.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
