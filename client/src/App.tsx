@@ -23,7 +23,7 @@ function App() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editingDeck, setEditingDeck] = useState<SavedDeck | null>(null);
 
-  let screen: JSX.Element;
+  let screen: React.JSX.Element;
 
   // Show auth screen if not logged in and not guest
   if (!authState.isLoggedIn && !isGuest) {
