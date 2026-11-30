@@ -1,5 +1,5 @@
-import React from 'react';
-import { GamePhase } from '../../shared/types';
+import React, { useEffect, useState } from 'react';
+import { GamePhase, TurnTimerState } from '../../shared/types';
 import './PhaseBar.css';
 
 interface PhaseBarProps {
@@ -7,6 +7,8 @@ interface PhaseBarProps {
   isMyTurn: boolean;
   turnPlayerName: string;
   turnNumber: number;
+  turnTimer?: TurnTimerState;
+  myPlayerId?: string;
 }
 
 type DisplayPhase = 'Stand' | 'Draw' | 'Ride' | 'Main' | 'Battle' | 'End';
@@ -24,11 +26,46 @@ function mapToDisplayPhase(phase: GamePhase): DisplayPhase | null {
   return null;
 }
 
-export const PhaseBar: React.FC<PhaseBarProps> = ({ phase, isMyTurn, turnPlayerName, turnNumber }) => {
+function formatTimer(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export const PhaseBar: React.FC<PhaseBarProps> = ({
+  phase,
+  isMyTurn,
+  turnPlayerName,
+  turnNumber,
+  turnTimer,
+  myPlayerId,
+}) => {
   const currentDisplay = mapToDisplayPhase(phase);
   const isSetup = phase.startsWith('setup');
   const isGameOver = phase === 'game-over';
   const phaseLabel = isSetup ? 'Setup' : isGameOver ? 'Game Over' : currentDisplay ?? 'Stand';
+
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!turnTimer?.activePlayerId || turnTimer.durationMs <= 0) {
+      setSecondsLeft(null);
+      return;
+    }
+
+    const deadline = Date.now() + turnTimer.remainingMs;
+    const update = () => {
+      const remaining = Math.max(0, deadline - Date.now());
+      setSecondsLeft(Math.ceil(remaining / 1000));
+    };
+
+    update();
+    const interval = setInterval(update, 250);
+    return () => clearInterval(interval);
+  }, [turnTimer?.activePlayerId, turnTimer?.remainingMs, turnTimer?.durationMs]);
+
+  const isMyTimer = Boolean(turnTimer?.activePlayerId && myPlayerId && turnTimer.activePlayerId === myPlayerId);
+  const isUrgent = secondsLeft !== null && secondsLeft <= 15;
 
   return (
     <div className={`phase-bar ${isMyTurn ? 'phase-bar--my-turn' : 'phase-bar--opp-turn'}`}>
@@ -37,6 +74,20 @@ export const PhaseBar: React.FC<PhaseBarProps> = ({ phase, isMyTurn, turnPlayerN
           {isMyTurn ? 'Your Turn' : `${turnPlayerName}'s Turn`}
         </span>
         <strong className="phase-bar__turn-number">{turnNumber}</strong>
+        {secondsLeft !== null && (
+          <span
+            className={[
+              'phase-bar__timer',
+              isMyTimer ? 'phase-bar__timer--mine' : 'phase-bar__timer--opp',
+              isUrgent ? 'phase-bar__timer--urgent' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            aria-label={isMyTimer ? `Your timer: ${secondsLeft}s remaining` : `Opponent timer: ${secondsLeft}s remaining`}
+          >
+            {formatTimer(secondsLeft)}
+          </span>
+        )}
       </div>
       <div className="phase-bar__current-phase">{phaseLabel}</div>
       <div className="phase-bar__phase-line" aria-hidden="true" />

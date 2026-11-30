@@ -542,6 +542,7 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
           if (eng && eng.getPhase() === 'setup-rps-result') {
             eng.advanceFromRPSResult();
             broadcastGameState(roomId, eng);
+            scheduleTurnTimer(roomId, eng);
           }
         }, 2500);
       }
@@ -549,17 +550,11 @@ io.on('connection', (socket: Socket<ClientToServerEvents, ServerToClientEvents>)
       // Auto-resolve non-trigger drive/damage check after a reveal pause
       scheduleRevealResolve(room.id, engine);
 
+      // Schedule turn timer for the active timed player
+      scheduleTurnTimer(room.id, engine);
+
       // Check for game over
-      if (engine.isGameOver()) {
-        room.roomState = 'finished';
-        io.to(room.id).emit('room:update', toPublicRoom(room));
-        const winnerId = engine.getWinner();
-        for (const pid of engine.getPlayerIds()) {
-          const puid = getUserIdForSocket(pid);
-          if (puid) recordGameResult(puid, pid === winnerId);
-        }
-        gameEngines.delete(room.id);
-      }
+      handleGameOverIfNeeded(room.id, engine);
     }
   });
 
@@ -621,6 +616,62 @@ function broadcastGameState(roomId: string, engine: GameEngine): void {
 /** Pending reveal timers per room (to prevent duplicates). */
 const pendingRevealTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
+/** Pending turn countdown timers per room. */
+const pendingTurnTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearRoomTimers(roomId: string): void {
+  const reveal = pendingRevealTimers.get(roomId);
+  if (reveal) clearTimeout(reveal);
+  pendingRevealTimers.delete(roomId);
+
+  const turn = pendingTurnTimers.get(roomId);
+  if (turn) clearTimeout(turn);
+  pendingTurnTimers.delete(roomId);
+}
+
+function handleGameOverIfNeeded(roomId: string, engine: GameEngine): void {
+  if (!engine.isGameOver()) return;
+  clearRoomTimers(roomId);
+  const room = getRoom(roomId);
+  if (room) {
+    room.roomState = 'finished';
+    io.to(room.id).emit('room:update', toPublicRoom(room));
+    const winnerId = engine.getWinner();
+    for (const pid of engine.getPlayerIds()) {
+      const puid = getUserIdForSocket(pid);
+      if (puid) recordGameResult(puid, pid === winnerId);
+    }
+    gameEngines.delete(room.id);
+  }
+}
+
+function scheduleTurnTimer(roomId: string, engine: GameEngine): void {
+  const existing = pendingTurnTimers.get(roomId);
+  if (existing) clearTimeout(existing);
+  pendingTurnTimers.delete(roomId);
+
+  if (engine.isGameOver()) return;
+  const deadline = engine.getTurnDeadline();
+  if (deadline === null) return;
+
+  const delayMs = Math.max(0, deadline - Date.now());
+  const timer = setTimeout(() => {
+    pendingTurnTimers.delete(roomId);
+    const eng = gameEngines.get(roomId);
+    if (!eng || eng.isGameOver()) return;
+
+    const result = eng.handleTimeout();
+    if (result.success) {
+      broadcastGameState(roomId, eng);
+      scheduleRevealResolve(roomId, eng);
+      scheduleTurnTimer(roomId, eng);
+      handleGameOverIfNeeded(roomId, eng);
+    }
+  }, delayMs);
+
+  pendingTurnTimers.set(roomId, timer);
+}
+
 /**
  * If the engine has a non-trigger card in triggerZone during a check phase,
  * schedule a delayed resolution so the client can display the card reveal.
@@ -643,21 +694,8 @@ function scheduleRevealResolve(roomId: string, engine: GameEngine): void {
 
     // If the resolve led to another reveal (e.g. twin drive, multi-damage), chain it
     scheduleRevealResolve(roomId, eng);
-
-    // Check for game over after resolution
-    if (eng.isGameOver()) {
-      const room = getRoom(roomId);
-      if (room) {
-        room.roomState = 'finished';
-        io.to(room.id).emit('room:update', toPublicRoom(room));
-        const winnerId = eng.getWinner();
-        for (const pid of eng.getPlayerIds()) {
-          const puid = getUserIdForSocket(pid);
-          if (puid) recordGameResult(puid, pid === winnerId);
-        }
-        gameEngines.delete(room.id);
-      }
-    }
+    scheduleTurnTimer(roomId, eng);
+    handleGameOverIfNeeded(roomId, eng);
   }, 1500);
 
   pendingRevealTimers.set(roomId, timer);
@@ -697,6 +735,7 @@ function handlePlayerLeave(socket: Socket): void {
         if (winnerUid) recordGameResult(winnerUid, true);
         if (loserUid) recordGameResult(loserUid, false);
       }
+      clearRoomTimers(updatedRoom.id);
       gameEngines.delete(updatedRoom.id);
     }
 
@@ -704,6 +743,7 @@ function handlePlayerLeave(socket: Socket): void {
     io.emit('room:listUpdate', getPublicRoomList());
   } else if (room) {
     // Room was deleted (empty)
+    clearRoomTimers(room.id);
     gameEngines.delete(room.id);
     io.emit('room:listUpdate', getPublicRoomList());
   }

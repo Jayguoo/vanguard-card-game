@@ -376,6 +376,12 @@ export interface PublicAbilityPendingState {
   validDiscards?: PublicCardInstance[];  // valid cards for clan-filtered discard (sentinel)
 }
 
+export interface TurnTimerState {
+  activePlayerId: string | null;
+  remainingMs: number;
+  durationMs: number;
+}
+
 export interface PublicVanguardGameState {
   phase: GamePhase;
   turnPlayerId: string;
@@ -389,6 +395,7 @@ export interface PublicVanguardGameState {
   actionLog: GameLogEntry[];
   abilityPending: PublicAbilityPendingState | null;
   activatableACTAbilities: Record<string, number[]>;
+  turnTimer: TurnTimerState;
 }
 
 // ============================================

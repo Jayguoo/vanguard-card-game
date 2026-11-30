@@ -12,6 +12,7 @@ import {
   BOOST_COLUMN_REVERSE,
   FRONT_ROW_POSITIONS,
   BACK_ROW_POSITIONS,
+  TurnTimerState,
 } from '../../shared/types';
 import { getCardDefinition } from '../../shared/cardDatabase';
 import { buildDeck, buildDeckFromCustom, createInitialPlayerState, reshuffleDeck } from './deckBuilder';
@@ -42,8 +43,19 @@ import {
   AbilityContext,
 } from './abilities';
 
+export const DEFAULT_TURN_DURATION_MS = 90_000;
+export const DEFAULT_RESPONSE_DURATION_MS = 45_000;
+
 export class GameEngine {
   private state: VanguardGameState;
+  private turnDurationMs: number;
+  private responseDurationMs: number;
+  private turnDeadline: number | null = null;
+  private currentTimerDurationMs = 0;
+  private currentTimedPlayerId: string | null = null;
+  private savedTurnRemainingMs: number | null = null;
+  private lastTurnNumber = 0;
+  private lastTurnPlayerId = '';
 
   constructor(
     player1Id: string,
@@ -52,7 +64,10 @@ export class GameEngine {
     player2Id: string,
     player2Name: string,
     player2Deck: DeckId | CustomDeckComposition,
+    options?: { turnDurationMs?: number; responseDurationMs?: number },
   ) {
+    this.turnDurationMs = options?.turnDurationMs ?? DEFAULT_TURN_DURATION_MS;
+    this.responseDurationMs = options?.responseDurationMs ?? DEFAULT_RESPONSE_DURATION_MS;
     // Build decks
     const deck1 = typeof player1Deck === 'string' ? buildDeck(player1Deck, player1Id) : buildDeckFromCustom(player1Deck, player1Id);
     const deck2 = typeof player2Deck === 'string' ? buildDeck(player2Deck, player2Id) : buildDeckFromCustom(player2Deck, player2Id);
@@ -124,6 +139,7 @@ export class GameEngine {
         this.autoAdvance();
         recalculateContinuousAbilities(this.state);
         recalculateBattlePowers(this.state);
+        this.syncTimer();
       }
 
       return result;
@@ -138,7 +154,98 @@ export class GameEngine {
    * Get the game state from a specific player's perspective.
    */
   getStateForPlayer(playerId: string): PublicVanguardGameState {
-    return getStateForPlayer(this.state, playerId);
+    return getStateForPlayer(this.state, playerId, this.getTurnTimerState());
+  }
+
+  getTurnTimerState(now = Date.now()): TurnTimerState {
+    return {
+      activePlayerId: this.currentTimedPlayerId,
+      remainingMs: this.turnDeadline !== null ? Math.max(0, this.turnDeadline - now) : 0,
+      durationMs: this.currentTimerDurationMs,
+    };
+  }
+
+  getTurnDeadline(): number | null {
+    return this.turnDeadline;
+  }
+
+  /**
+   * Auto-pass or auto-resolve the active timed player's current decision when the turn timer expires.
+   */
+  handleTimeout(now = Date.now()): ActionResult {
+    if (this.state.winner || this.state.phase === 'game-over') {
+      return { success: false, error: 'Game is over' };
+    }
+    if (this.turnDeadline === null || now < this.turnDeadline) {
+      return { success: false, error: 'Timer has not expired' };
+    }
+
+    const playerId = this.getTimedPlayerId();
+    if (!playerId) {
+      this.syncTimer(now);
+      return { success: false, error: 'No active timed player' };
+    }
+
+    this.addLog(playerId, 'Turn timer expired — auto-passing', 'system');
+
+    const phase = this.state.phase;
+    if (phase === 'ability-pending' && this.state.abilityPending) {
+      const pending = this.state.abilityPending;
+      if (pending.type === 'may-activate' || pending.optional) {
+        this.handleAbilityDecline(playerId);
+      } else if (pending.type === 'select-target' && pending.validTargets && pending.validTargets.length > 0) {
+        this.handleAbilitySelectTarget(playerId, pending.validTargets[0]);
+      } else if (pending.type === 'select-discard') {
+        const pool = pending.validDiscards ?? this.state.players[playerId].hand;
+        const count = Math.min(pending.minSelections ?? 1, pool.length);
+        if (count > 0) {
+          this.handleAbilitySelectDiscard(playerId, pool.slice(0, count));
+        } else {
+          const prev = pending.previousPhase;
+          this.state.abilityPending = null;
+          this.state.phase = prev;
+        }
+      } else if (pending.type === 'search-select' && pending.searchResults && pending.searchResults.length > 0) {
+        this.handleAbilitySearchSelect(playerId, pending.searchResults[0]);
+      } else {
+        const prev = pending.previousPhase;
+        this.state.abilityPending = null;
+        this.state.phase = prev;
+      }
+    } else if (phase === 'battle-guard-step') {
+      this.handleFinishGuard(playerId);
+    } else if (phase === 'battle-boost-step') {
+      this.handleDeclineBoost(playerId);
+    } else if (phase === 'battle-drive-trigger-assign' || phase === 'battle-damage-trigger-assign') {
+      const player = this.state.players[playerId];
+      if (this.state.battle?.healDamageChoicePending && player.damageZone.length > 0) {
+        this.handleChooseHealDamage(playerId, player.damageZone[0]);
+      }
+      if (
+        (this.state.phase === 'battle-drive-trigger-assign' || this.state.phase === 'battle-damage-trigger-assign') &&
+        player.vanguardCircle
+      ) {
+        this.handleTriggerAssign(playerId, player.vanguardCircle);
+      }
+    } else if (
+      phase === 'ride-phase' ||
+      phase === 'main-phase' ||
+      phase === 'battle-phase' ||
+      phase === 'battle-attack-step'
+    ) {
+      this.state.battle = null;
+      this.state.phase = 'end-phase';
+      this.processEndPhase();
+    }
+
+    recalculateContinuousAbilities(this.state);
+    recalculateBattlePowers(this.state);
+    this.autoAdvance();
+    recalculateContinuousAbilities(this.state);
+    recalculateBattlePowers(this.state);
+    this.syncTimer(now);
+
+    return { success: true };
   }
 
   /**
@@ -192,6 +299,7 @@ export class GameEngine {
       resolveNonTriggerDamage(this.state);
     }
     this.autoAdvance();
+    this.syncTimer();
   }
 
 
@@ -369,6 +477,7 @@ export class GameEngine {
       this.state.phase = 'setup-choose-vanguard';
       this.addLog('system', 'Game starting! Place your starting Vanguard.', 'system');
       this.autoAdvance();
+      this.syncTimer();
     }
   }
 
@@ -1365,6 +1474,74 @@ export class GameEngine {
         unit.turnPowerModifier = 0;
         unit.turnCriticalModifier = 0;
         unit.overlordRestandActive = false;
+      }
+    }
+  }
+
+  private getTimedPlayerId(): string | null {
+    const phase = this.state.phase;
+    if (this.state.winner || phase === 'game-over' || phase.startsWith('setup-')) {
+      return null;
+    }
+    if (phase === 'ability-pending' && this.state.abilityPending) {
+      return this.state.abilityPending.playerId;
+    }
+    if (phase === 'battle-guard-step' || phase === 'battle-damage-trigger-assign') {
+      return getOpponentId(this.state, this.state.turnPlayerId);
+    }
+    if (
+      phase === 'ride-phase' ||
+      phase === 'main-phase' ||
+      phase === 'battle-phase' ||
+      phase === 'battle-attack-step' ||
+      phase === 'battle-boost-step' ||
+      phase === 'battle-drive-trigger-assign' ||
+      phase === 'end-phase'
+    ) {
+      return this.state.turnPlayerId;
+    }
+    return null;
+  }
+
+  private syncTimer(now = Date.now()): void {
+    const timedPlayer = this.getTimedPlayerId();
+    if (!timedPlayer) {
+      this.turnDeadline = null;
+      this.currentTimedPlayerId = null;
+      this.currentTimerDurationMs = 0;
+      return;
+    }
+
+    const isNewTurn =
+      this.state.turnNumber !== this.lastTurnNumber ||
+      this.state.turnPlayerId !== this.lastTurnPlayerId;
+
+    if (isNewTurn) {
+      this.lastTurnNumber = this.state.turnNumber;
+      this.lastTurnPlayerId = this.state.turnPlayerId;
+      this.savedTurnRemainingMs = null;
+      this.currentTimedPlayerId = timedPlayer;
+      const duration = timedPlayer === this.state.turnPlayerId ? this.turnDurationMs : this.responseDurationMs;
+      this.currentTimerDurationMs = duration;
+      this.turnDeadline = now + duration;
+      return;
+    }
+
+    if (timedPlayer !== this.currentTimedPlayerId) {
+      if (this.currentTimedPlayerId === this.state.turnPlayerId && this.turnDeadline !== null) {
+        this.savedTurnRemainingMs = Math.max(0, this.turnDeadline - now);
+      }
+
+      this.currentTimedPlayerId = timedPlayer;
+      if (timedPlayer === this.state.turnPlayerId) {
+        const restored = this.savedTurnRemainingMs ?? this.turnDurationMs;
+        const graceMin = Math.min(this.turnDurationMs, 15_000);
+        const remaining = Math.max(restored, graceMin);
+        this.currentTimerDurationMs = this.turnDurationMs;
+        this.turnDeadline = now + remaining;
+      } else {
+        this.currentTimerDurationMs = this.responseDurationMs;
+        this.turnDeadline = now + this.responseDurationMs;
       }
     }
   }

@@ -9,6 +9,7 @@ import {
   PublicAbilityPendingState,
   CardInstance,
   RearGuardPosition,
+  TurnTimerState,
 } from '../../shared/types';
 import { getAbilitiesForCard } from '../../shared/abilityDefinitions';
 import { canActivateACT } from './abilities';
@@ -173,6 +174,7 @@ function buildPublicRPSState(
 export function getStateForPlayer(
   state: VanguardGameState,
   playerId: string,
+  turnTimer: TurnTimerState = { activePlayerId: null, remainingMs: 0, durationMs: 0 },
 ): PublicVanguardGameState {
   const opponentId = state.playerIds.find((id: string) => id !== playerId)!;
 
@@ -189,6 +191,7 @@ export function getStateForPlayer(
     actionLog: state.actionLog.slice(-50), // last 50 entries
     abilityPending: buildPublicAbilityPending(state),
     activatableACTAbilities: buildActivatableACTAbilities(state, playerId),
+    turnTimer,
   };
 }
 

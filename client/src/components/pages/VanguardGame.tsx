@@ -1220,6 +1220,8 @@ export const VanguardGame: React.FC<VanguardGameProps> = ({
             isMyTurn={isMyTurn}
             turnPlayerName={opponentState.name}
             turnNumber={gameState.turnNumber}
+            turnTimer={gameState.turnTimer}
+            myPlayerId={myState.id}
           />
           <button className="vg-game__leave-btn" onClick={onLeave}>Leave</button>
         </div>
