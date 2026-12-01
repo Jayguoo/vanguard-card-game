@@ -118,6 +118,7 @@
   transform: translate(-50%, -50%);
   width: min(560px, 48vw);
   height: auto;
+  image-rendering: pixelated;
   pointer-events: none;
   user-select: none;
   /* PNG has transparent background already; just add lift + a soft glow. */
