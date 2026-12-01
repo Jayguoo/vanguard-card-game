@@ -72,7 +72,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       {/* Centered Cardfight!! Vanguard logo on top of the spinning sigil */}
       <img
         className="title-logo"
-        src="/title/season1-logo.png?v=3"
+        src="/title/season1-logo-pixel.png"
         alt="Cardfight!! Vanguard"
         aria-hidden
       />

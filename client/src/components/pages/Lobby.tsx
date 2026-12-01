@@ -238,7 +238,11 @@ export const Lobby: React.FC<LobbyProps> = ({
         {/* Header */}
         <div className="lobby-header">
           <h1 className="main-menu-title">MAIN MENU</h1>
-          <div className="vanguard-logo">Vanguard</div>
+          <img
+            className="vanguard-logo-img"
+            src="/title/season1-logo-pixel.png"
+            alt="Vanguard"
+          />
         </div>
 
         <div className="lobby-body">

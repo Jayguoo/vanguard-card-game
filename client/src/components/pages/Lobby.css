@@ -70,6 +70,14 @@
   opacity: 0.4;
 }
 
+.vanguard-logo-img {
+  height: 44px;
+  width: auto;
+  image-rendering: pixelated;
+  user-select: none;
+  pointer-events: none;
+}
+
 /* Body — three columns */
 .lobby-body {
   display: flex;
